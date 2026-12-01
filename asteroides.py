@@ -24,6 +24,16 @@ class Asteroides:
         self.rot_angle = random.uniform(0.0, 360.0)
         self.rot_speed = random.uniform(-1.8, 1.8) * factor_vel
 
+    def dividir(self) -> list["Asteroides"]:
+        """Divide el asteroide en dos más pequeños si su tamaño es mayor a 1."""
+        if self.size <= 1:
+            return []
+        nuevo_tamano = self.size - 1
+        return [
+            Asteroides(pos=self.pos, size=nuevo_tamano),
+            Asteroides(pos=self.pos, size=nuevo_tamano),
+        ]
+
     def actualizar(self, ancho: int, alto: int) -> None:
         self.pos += self.vel
         self.rot_angle = (self.rot_angle + self.rot_speed) % 360.0
