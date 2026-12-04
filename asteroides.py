@@ -1,40 +1,50 @@
-import random
 import pygame
-from motorEngine.fisicas import envolver_posicion
+from motorEngine.fisicas import EstadoCuerpo, calcular_segmento, paso_euler_implicito
 
 
-class Asteroides:
-    """Entidad de asteroide con tamaños 3 (96px), 2 (64px) y 1 (32px) de diámetro."""
+class Asteroide(pygame.sprite.Sprite):
+    def __init__(
+        self,
+        x_inicial: float,
+        y_inicial: float,
+        vx_inicial: float,
+        vy_inicial: float,
+        sprite: pygame.Surface,
+        ancho_mundo: int,
+        alto_mundo: int,
+        nivel: int = 3,
+        max_velocidad: float = 300.0,
+    ):
+        super().__init__()
+        self.image = sprite
+        self.nivel = nivel
+        radio = min(sprite.get_width(), sprite.get_height()) * 0.45
+        seg_inicial = calcular_segmento(float(x_inicial), float(y_inicial), ancho_mundo, alto_mundo)
+        self.estado = EstadoCuerpo(
+            x=float(x_inicial),
+            y=float(y_inicial),
+            vx=float(vx_inicial),
+            vy=float(vy_inicial),
+            ax=0.0,
+            ay=0.0,
+            radio=radio,
+            segmento=seg_inicial,
+        )
+        self.rect = self.image.get_rect(center=(round(self.estado.x), round(self.estado.y)))
+        self.max_velocidad = max_velocidad
+        self.ancho_mundo = ancho_mundo
+        self.alto_mundo = alto_mundo
 
-    SIZE_RADII = {3: 48.0, 2: 32.0, 1: 16.0}
-    SIZE_SPEED_FACTOR = {3: 1.0, 2: 1.35, 1: 1.75}
-
-    def __init__(self, pos=None, size: int = 3):
-        self.size = max(1, min(3, int(size)))
-        self.radius = self.SIZE_RADII[self.size]
-        self.pos = pygame.Vector2(pos) if pos is not None else pygame.Vector2(0.0, 0.0)
-
-        factor_vel = self.SIZE_SPEED_FACTOR[self.size]
-        direccion = pygame.Vector2(random.uniform(-1.0, 1.0), random.uniform(-1.0, 1.0))
-        if direccion.length_squared() == 0:
-            direccion = pygame.Vector2(1.0, 0.0)
-        direccion.normalize_ip()
-
-        self.vel = direccion * 1.2 * factor_vel
-        self.rot_angle = random.uniform(0.0, 360.0)
-        self.rot_speed = random.uniform(-1.8, 1.8) * factor_vel
-
-    def dividir(self) -> list["Asteroides"]:
-        """Divide el asteroide en dos más pequeños si su tamaño es mayor a 1."""
-        if self.size <= 1:
-            return []
-        nuevo_tamano = self.size - 1
-        return [
-            Asteroides(pos=self.pos, size=nuevo_tamano),
-            Asteroides(pos=self.pos, size=nuevo_tamano),
-        ]
-
-    def actualizar(self, ancho: int, alto: int) -> None:
-        self.pos += self.vel
-        self.rot_angle = (self.rot_angle + self.rot_speed) % 360.0
-        envolver_posicion(self.pos, ancho, alto)
+    def update(self, dt: float):
+        self.estado = paso_euler_implicito(
+            estado=self.estado,
+            dt=dt,
+            ax_nueva=0.0,
+            ay_nueva=0.0,
+            max_velocidad=self.max_velocidad,
+            amortiguacion=0.0,
+            envolver=True,
+            ancho_mundo=self.ancho_mundo,
+            alto_mundo=self.alto_mundo,
+        )
+        self.rect.center = (round(self.estado.x), round(self.estado.y))
