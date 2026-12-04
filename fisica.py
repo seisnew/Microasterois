@@ -1,33 +1,76 @@
-import pygame
+from dataclasses import dataclass
+import math
 
 
-def delta_toroidal(a_pos: pygame.Vector2, b_pos: pygame.Vector2, ancho: int, alto: int) -> pygame.Vector2:
-    """Devuelve el vector más corto de a_pos a b_pos en un espacio con bordes envolventes."""
-    dx = b_pos.x - a_pos.x
-    dy = b_pos.y - a_pos.y
-
-    if dx > ancho / 2:
-        dx -= ancho
-    elif dx < -ancho / 2:
-        dx += ancho
-
-    if dy > alto / 2:
-        dy -= alto
-    elif dy < -alto / 2:
-        dy += alto
-
-    return pygame.Vector2(dx, dy)
+@dataclass
+class EstadoCuerpo:
+    x: float
+    y: float
+    vx: float
+    vy: float
+    ax: float = 0.0
+    ay: float = 0.0
+    radio: float = 16.0
 
 
-def envolver_posicion(pos: pygame.Vector2, ancho: int, alto: int) -> pygame.Vector2:
-    """Envuelve la posición dentro de [0, ancho) y [0, alto)."""
-    pos.x %= ancho
-    pos.y %= alto
-    return pos
+def envolver_posicion(x: float, y: float, ancho: float, alto: float) -> tuple[float, float]:
+    return x % ancho, y % alto
 
 
-def limitar_velocidad(vel: pygame.Vector2, max_speed: float) -> pygame.Vector2:
-    """Limita la magnitud de un vector de velocidad a max_speed."""
-    if max_speed >= 0 and vel.length() > max_speed:
-        vel.scale_to_length(max_speed)
-    return vel
+def limitar_velocidad(vx: float, vy: float, max_velocidad: float | None) -> tuple[float, float]:
+    if max_velocidad is None or max_velocidad <= 0:
+        return vx, vy
+    rapidez = math.hypot(vx, vy)
+    if rapidez > max_velocidad and rapidez > 0:
+        factor = max_velocidad / rapidez
+        return vx * factor, vy * factor
+    return vx, vy
+
+
+def paso_euler_implicito(
+    estado: EstadoCuerpo,
+    dt: float,
+    ax_nueva: float | None = None,
+    ay_nueva: float | None = None,
+    max_velocidad: float | None = None,
+    amortiguacion: float = 0.0,
+    envolver: bool = True,
+    ancho_mundo: float = 800.0,
+    alto_mundo: float = 600.0,
+) -> EstadoCuerpo:
+    """
+    Euler implicito:
+      v_{t+dt} = v_t + a_{t+dt} * dt
+      x_{t+dt} = x_t + v_{t+dt} * dt
+    """
+    if dt <= 0:
+        return estado
+
+    ax = estado.ax if ax_nueva is None else ax_nueva
+    ay = estado.ay if ay_nueva is None else ay_nueva
+
+    vx_sig = estado.vx + ax * dt
+    vy_sig = estado.vy + ay * dt
+
+    if amortiguacion > 0.0:
+        arrastre = 1.0 / (1.0 + amortiguacion * dt)
+        vx_sig *= arrastre
+        vy_sig *= arrastre
+
+    vx_sig, vy_sig = limitar_velocidad(vx_sig, vy_sig, max_velocidad)
+
+    x_sig = estado.x + vx_sig * dt
+    y_sig = estado.y + vy_sig * dt
+
+    if envolver:
+        x_sig, y_sig = envolver_posicion(x_sig, y_sig, ancho_mundo, alto_mundo)
+
+    return EstadoCuerpo(
+        x=x_sig,
+        y=y_sig,
+        vx=vx_sig,
+        vy=vy_sig,
+        ax=ax,
+        ay=ay,
+        radio=estado.radio,
+    )
