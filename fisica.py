@@ -2,11 +2,9 @@ from collections import defaultdict
 from dataclasses import dataclass
 import math
 
-
 NUM_SEGMENTOS = 8
 COLUMNAS_GRID = 4
 FILAS_GRID = 2
-
 
 @dataclass
 class EstadoCuerpo:
