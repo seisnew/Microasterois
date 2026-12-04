@@ -1,5 +1,11 @@
+from collections import defaultdict
 from dataclasses import dataclass
 import math
+
+
+NUM_SEGMENTOS = 8
+COLUMNAS_GRID = 4
+FILAS_GRID = 2
 
 
 @dataclass
@@ -11,6 +17,7 @@ class EstadoCuerpo:
     ax: float = 0.0
     ay: float = 0.0
     radio: float = 16.0
+    segmento: int = 0
 
 
 def envolver_posicion(x: float, y: float, ancho: float, alto: float) -> tuple[float, float]:
@@ -27,6 +34,19 @@ def limitar_velocidad(vx: float, vy: float, max_velocidad: float | None) -> tupl
     return vx, vy
 
 
+def calcular_segmento(x: float, y: float, ancho: float, alto: float) -> int:
+    """Divide la pantalla (ancho x alto) en 8 segmentos (4x2) y devuelve el indice 0..7."""
+    ancho_seg = ancho / COLUMNAS_GRID
+    alto_seg = alto / FILAS_GRID
+
+    x_acotada = min(max(x, 0.0), max(0.0, ancho - 1e-6))
+    y_acotada = min(max(y, 0.0), max(0.0, alto - 1e-6))
+
+    col = min(COLUMNAS_GRID - 1, int(x_acotada // ancho_seg))
+    fila = min(FILAS_GRID - 1, int(y_acotada // alto_seg))
+    return fila * COLUMNAS_GRID + col
+
+
 def paso_euler_implicito(
     estado: EstadoCuerpo,
     dt: float,
@@ -39,7 +59,8 @@ def paso_euler_implicito(
     alto_mundo: float = 600.0,
 ) -> EstadoCuerpo:
     """
-    Euler implicito:
+    Calcula velocidad y posicion con Euler implicito y asigna el segmento (0..7)
+    en el que queda el cuerpo dentro de la pantalla.
       v_{t+dt} = v_t + a_{t+dt} * dt
       x_{t+dt} = x_t + v_{t+dt} * dt
     """
@@ -53,9 +74,9 @@ def paso_euler_implicito(
     vy_sig = estado.vy + ay * dt
 
     if amortiguacion > 0.0:
-        arrastre = 1.0 / (1.0 + amortiguacion * dt)
-        vx_sig *= arrastre
-        vy_sig *= arrastre
+        factor = 1.0 / (1.0 + amortiguacion * dt)
+        vx_sig *= factor
+        vy_sig *= factor
 
     vx_sig, vy_sig = limitar_velocidad(vx_sig, vy_sig, max_velocidad)
 
@@ -65,6 +86,8 @@ def paso_euler_implicito(
     if envolver:
         x_sig, y_sig = envolver_posicion(x_sig, y_sig, ancho_mundo, alto_mundo)
 
+    seg_actual = calcular_segmento(x_sig, y_sig, ancho_mundo, alto_mundo)
+
     return EstadoCuerpo(
         x=x_sig,
         y=y_sig,
@@ -73,4 +96,32 @@ def paso_euler_implicito(
         ax=ax,
         ay=ay,
         radio=estado.radio,
+        segmento=seg_actual,
     )
+
+
+def agrupar_por_segmentos(cuerpos: list[tuple[object, EstadoCuerpo]]) -> dict[int, list[tuple[object, EstadoCuerpo]]]:
+    """Agrupa entidades con su EstadoCuerpo en cada uno de los 8 segmentos."""
+    sectores: dict[int, list[tuple[object, EstadoCuerpo]]] = defaultdict(list)
+    for entidad, estado in cuerpos:
+        sectores[estado.segmento].append((entidad, estado))
+    return sectores
+
+
+def obtener_pares_en_mismo_segmento(
+    cuerpos: list[tuple[object, EstadoCuerpo]],
+) -> list[tuple[object, EstadoCuerpo, object, EstadoCuerpo]]:
+    """
+    Devuelve unicamente los pares (entidad_a, estado_a, entidad_b, estado_b)
+    que comparten el mismo cuadro/segmento de los 8 en pantalla.
+    """
+    sectores = agrupar_por_segmentos(cuerpos)
+    pares = []
+    for lista in sectores.values():
+        n = len(lista)
+        for i in range(n):
+            ent_a, est_a = lista[i]
+            for j in range(i + 1, n):
+                ent_b, est_b = lista[j]
+                pares.append((ent_a, est_a, ent_b, est_b))
+    return pares
