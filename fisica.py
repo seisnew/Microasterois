@@ -35,7 +35,7 @@ def limitar_velocidad(vx: float, vy: float, max_velocidad: float | None) -> tupl
 
 
 def calcular_segmento(x: float, y: float, ancho: float, alto: float) -> int:
-    """Divide la pantalla (ancho x alto) en 8 segmentos (4x2) y devuelve el indice 0..7."""
+    """Divide la pantalla (ancho x alto) en 8 segmentos (4x2) y retorna el indice 0..7."""
     ancho_seg = ancho / COLUMNAS_GRID
     alto_seg = alto / FILAS_GRID
 
@@ -59,8 +59,7 @@ def paso_euler_implicito(
     alto_mundo: float = 600.0,
 ) -> EstadoCuerpo:
     """
-    Calcula velocidad y posicion con Euler implicito y asigna el segmento (0..7)
-    en el que queda el cuerpo dentro de la pantalla.
+    Calcula velocidad y posicion usando Euler implicito y asigna el segmento (0..7):
       v_{t+dt} = v_t + a_{t+dt} * dt
       x_{t+dt} = x_t + v_{t+dt} * dt
     """
@@ -100,8 +99,10 @@ def paso_euler_implicito(
     )
 
 
-def agrupar_por_segmentos(cuerpos: list[tuple[object, EstadoCuerpo]]) -> dict[int, list[tuple[object, EstadoCuerpo]]]:
-    """Agrupa entidades con su EstadoCuerpo en cada uno de los 8 segmentos."""
+def agrupar_por_segmentos(
+    cuerpos: list[tuple[object, EstadoCuerpo]],
+) -> dict[int, list[tuple[object, EstadoCuerpo]]]:
+    """Agrupa las entidades y su EstadoCuerpo en cada uno de los 8 segmentos."""
     sectores: dict[int, list[tuple[object, EstadoCuerpo]]] = defaultdict(list)
     for entidad, estado in cuerpos:
         sectores[estado.segmento].append((entidad, estado))
@@ -111,10 +112,7 @@ def agrupar_por_segmentos(cuerpos: list[tuple[object, EstadoCuerpo]]) -> dict[in
 def obtener_pares_en_mismo_segmento(
     cuerpos: list[tuple[object, EstadoCuerpo]],
 ) -> list[tuple[object, EstadoCuerpo, object, EstadoCuerpo]]:
-    """
-    Devuelve unicamente los pares (entidad_a, estado_a, entidad_b, estado_b)
-    que comparten el mismo cuadro/segmento de los 8 en pantalla.
-    """
+    """Devuelve solo los pares de entidades que estan en el mismo segmento de los 8."""
     sectores = agrupar_por_segmentos(cuerpos)
     pares = []
     for lista in sectores.values():
