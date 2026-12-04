@@ -1,116 +1,130 @@
-import random
 import pygame
-from entidad.jugador import Jugador
-from entidad.asteroides import Asteroides
+from entidad.asteroides import Asteroide
+from entidad.balas import Bala
 from entidad.enemigo import Enemigo
-from entidad.balas import BalaJugador, BalaEnemigo
-from motorEngine.pantalla import ANCHO_VENTANA, ALTO_VENTANA, FPS, COLOR_FONDO, crear_ventana
-from motorEngine.colision import (
-    rect_circle_overlap,
-    circulos_colisionan,
-    resolver_colision_asteroides,
-)
+from entidad.jugador import Player, PlayerStatus
+from motorEngine.colision import resolver_colisiones_por_segmento
 
 
-def main() -> None:
+class MusicController:
+    def reproducir(self, pista: str):
+        pass
+
+
+def crear_sprite_circulo(radio: int, color: tuple[int, int, int]) -> pygame.Surface:
+    diametro = radio * 2
+    surf = pygame.Surface((diametro, diametro), pygame.SRCALPHA)
+    pygame.draw.circle(surf, color, (radio, radio), radio)
+    return surf
+
+
+def crear_sprite_nave(color: tuple[int, int, int]) -> pygame.Surface:
+    surf = pygame.Surface((36, 36), pygame.SRCALPHA)
+    puntos = [(18, 2), (32, 32), (18, 24), (4, 32)]
+    pygame.draw.polygon(surf, color, puntos)
+    return surf
+
+
+def _manejar_choque(ent_a: object, ent_b: object) -> None:
+    par = {type(ent_a), type(ent_b)}
+
+    if par == {Bala, Asteroide}:
+        bala = ent_a if isinstance(ent_a, Bala) else ent_b
+        asteroide = ent_b if bala is ent_a else ent_a
+        bala.kill()
+        asteroide.kill()
+
+    elif par == {Bala, Enemigo}:
+        bala = ent_a if isinstance(ent_a, Bala) else ent_b
+        enemigo = ent_b if bala is ent_a else ent_a
+        bala.kill()
+        enemigo.kill()
+
+    elif par == {Player, Asteroide} or par == {Player, Enemigo}:
+        jugador = ent_a if isinstance(ent_a, Player) else ent_b
+        if jugador.status != PlayerStatus.INVULNERABLE:
+            jugador.status = PlayerStatus.INVULNERABLE
+
+
+def main():
     pygame.init()
-    ventana = crear_ventana(ANCHO_VENTANA, ALTO_VENTANA, "Asteroids GAMJ")
+    ancho, alto = 800, 600
+    pantalla = pygame.display.set_mode((ancho, alto))
+    pygame.display.set_caption("Microasterois - Euler Implicito y 8 Segmentos")
     reloj = pygame.time.Clock()
 
-    jugador = Jugador(x=ANCHO_VENTANA // 2, y=ALTO_VENTANA // 2)
-    asteroides = [
-        Asteroides(pos=(random.randint(0, ANCHO_VENTANA), random.randint(0, ALTO_VENTANA)), size=3)
-        for _ in range(4)
-    ]
-    enemigos = [Enemigo(pos=pygame.Vector2(100, 100))]
-    balas_jugador: list[BalaJugador] = []
-    balas_enemigo: list[BalaEnemigo] = []
+    musica = MusicController()
+    musica.reproducir("gameplay")
 
-    cooldown_disparo_enemigo = 90
-    run = True
+    sprites_jugador = {
+        PlayerStatus.NORMAL.value: crear_sprite_nave((240, 248, 255)),
+        PlayerStatus.IMPULSANDO.value: crear_sprite_nave((255, 190, 90)),
+        PlayerStatus.INVULNERABLE.value: crear_sprite_nave((120, 210, 255)),
+    }
+    sprite_bala = crear_sprite_circulo(4, (255, 240, 120))
+    sprite_asteroide = crear_sprite_circulo(26, (165, 165, 175))
+    sprite_enemigo = crear_sprite_circulo(18, (235, 85, 85))
 
-    while run:
-        reloj.tick(FPS)
+    jugador = Player(ancho * 0.5, alto * 0.5, sprites_jugador, ancho, alto)
+    enemigo = Enemigo(120.0, 120.0, sprite_enemigo, ancho, alto)
 
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                run = False
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
-                balas_jugador.append(BalaJugador(jugador.pos, jugador.angle))
-                jugador.aplicar_retroceso()
+    grupo_jugador = pygame.sprite.GroupSingle(jugador)
+    grupo_enemigos = pygame.sprite.Group(enemigo)
+    grupo_balas = pygame.sprite.Group()
+    grupo_asteroides = pygame.sprite.Group(
+        Asteroide(160.0, 460.0, 95.0, -60.0, sprite_asteroide, ancho, alto),
+        Asteroide(640.0, 150.0, -80.0, 75.0, sprite_asteroide, ancho, alto),
+    )
 
-        jugador.actualizar(ANCHO_VENTANA, ALTO_VENTANA)
+    cooldown_disparo = 0.0
+    ejecutando = True
 
-        for ast in asteroides:
-            ast.actualizar(ANCHO_VENTANA, ALTO_VENTANA)
+    while ejecutando:
+        dt = reloj.tick(60) / 1000.0
+        cooldown_disparo = max(0.0, cooldown_disparo - dt)
 
-        for enemigo in enemigos:
-            enemigo.actualizar(jugador.pos, ANCHO_VENTANA, ALTO_VENTANA)
+        for evento in pygame.event.get():
+            if evento.type == pygame.QUIT:
+                ejecutando = False
 
-        cooldown_disparo_enemigo -= 1
-        if cooldown_disparo_enemigo <= 0 and enemigos:
-            for enemigo in enemigos:
-                balas_enemigo.append(
-                    BalaEnemigo(enemigo.pos, jugador.pos, ANCHO_VENTANA, ALTO_VENTANA)
-                )
-            cooldown_disparo_enemigo = 110
+        keys = pygame.key.get_pressed()
+        _, _, disparar = jugador.controller.leer_entrada(keys)
 
-        for bala in balas_jugador:
-            bala.actualizar(ANCHO_VENTANA, ALTO_VENTANA)
-        balas_jugador = [b for b in balas_jugador if not b.expirada]
+        if disparar and cooldown_disparo <= 0.0:
+            fx, fy = jugador.obtener_vector_frente()
+            rapidez_bala = 620.0
+            vx_bala = jugador.estado.vx + fx * rapidez_bala
+            vy_bala = jugador.estado.vy + fy * rapidez_bala
+            bx = jugador.estado.x + fx * (jugador.estado.radio + 6.0)
+            by = jugador.estado.y + fy * (jugador.estado.radio + 6.0)
+            grupo_balas.add(Bala(bx, by, vx_bala, vy_bala, sprite_bala, ancho, alto))
+            cooldown_disparo = 0.22
 
-        for bala in balas_enemigo:
-            bala.actualizar(ANCHO_VENTANA, ALTO_VENTANA)
-        balas_enemigo = [b for b in balas_enemigo if not b.expirada]
+        # 1. Integracion fisica por Euler implicito y asignacion de segmento (0..7)
+        jugador.update(dt, keys)
+        for ast in grupo_asteroides:
+            ast.update(dt)
+        for en in grupo_enemigos:
+            en.update(dt, jugador.estado)
+        for bala in grupo_balas:
+            bala.update(dt)
 
-        for i in range(len(asteroides)):
-            for j in range(i + 1, len(asteroides)):
-                resolver_colision_asteroides(
-                    asteroides[i], asteroides[j], ANCHO_VENTANA, ALTO_VENTANA
-                )
+        # 2. Colisiones filtradas por los 8 segmentos calculados en el motor fisico
+        cuerpos_activos = [(jugador, jugador.estado)]
+        cuerpos_activos.extend((en, en.estado) for en in grupo_enemigos)
+        cuerpos_activos.extend((ast, ast.estado) for ast in grupo_asteroides)
+        cuerpos_activos.extend((bala, bala.estado) for bala in grupo_balas)
 
-        nuevos_asteroides: list[Asteroides] = []
-        asteroides_restantes: list[Asteroides] = []
-        for ast in asteroides:
-            impactado = False
-            for bala in balas_jugador[:]:
-                if circulos_colisionan(
-                    bala.pos, bala.radius, ast.pos, ast.radius, ANCHO_VENTANA, ALTO_VENTANA
-                ):
-                    balas_jugador.remove(bala)
-                    nuevos_asteroides.extend(ast.dividir())
-                    impactado = True
-                    break
-            if not impactado:
-                asteroides_restantes.append(ast)
-        asteroides = asteroides_restantes + nuevos_asteroides
+        for ent_a, ent_b in resolver_colisiones_por_segmento(cuerpos_activos):
+            _manejar_choque(ent_a, ent_b)
 
-        for ast in asteroides:
-            if rect_circle_overlap(jugador.hitbox, ast.pos, ast.radius) > 0:
-                jugador.pos = pygame.Vector2(ANCHO_VENTANA // 2, ALTO_VENTANA // 2)
-                jugador.vel = pygame.Vector2(0.0, 0.0)
-                break
-
-        ventana.fill(COLOR_FONDO)
-
-        for ast in asteroides:
-            pygame.draw.circle(ventana, (160, 160, 175), ast.pos, int(ast.radius), 2)
-
-        for enemigo in enemigos:
-            pygame.draw.circle(ventana, (220, 70, 70), enemigo.pos, int(enemigo.radius), 2)
-
-        for bala in balas_jugador:
-            pygame.draw.circle(ventana, (255, 240, 120), bala.pos, int(bala.radius))
-
-        for bala in balas_enemigo:
-            pygame.draw.circle(ventana, (255, 100, 100), bala.pos, int(bala.radius))
-
-        punta = jugador.pos + pygame.Vector2(0, -18).rotate(-jugador.angle)
-        izq = jugador.pos + pygame.Vector2(-12, 14).rotate(-jugador.angle)
-        der = jugador.pos + pygame.Vector2(12, 14).rotate(-jugador.angle)
-        pygame.draw.polygon(ventana, (90, 220, 255), [punta, izq, der], 2)
-
-        pygame.display.update()
+        # 3. Dibujado
+        pantalla.fill((12, 15, 26))
+        grupo_asteroides.draw(pantalla)
+        grupo_balas.draw(pantalla)
+        grupo_enemigos.draw(pantalla)
+        grupo_jugador.draw(pantalla)
+        pygame.display.flip()
 
     pygame.quit()
 
