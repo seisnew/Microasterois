@@ -1,4 +1,46 @@
 import pygame
+import os
+
+
+MEDIA_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def resolver_recurso(nombre_archivo: str) -> str:
+    ruta = os.path.join(MEDIA_DIR, nombre_archivo)
+    if not os.path.isfile(ruta):
+        raise FileNotFoundError(f"No se encontró el recurso multimedia: {ruta}")
+    return ruta
+
+
+def cargar_y_escalar(nombre_archivo: str, ancho: int, alto: int) -> pygame.Surface:
+    ruta = resolver_recurso(nombre_archivo)
+    imagen = pygame.image.load(ruta).convert()
+    imagen.set_colorkey((0, 0, 0))
+    imagen = pygame.transform.scale(imagen, (ancho, alto))
+    imagen.set_colorkey((0, 0, 0))
+    return imagen
+
+
+def cargar_y_escalar_tolerante(nombre_archivo: str, ancho: int, alto: int) -> pygame.Surface:
+    ruta = resolver_recurso(nombre_archivo)
+    imagen = pygame.image.load(ruta).convert()
+    imagen.lock()
+    w, h = imagen.get_size()
+    for x in range(w):
+        for y in range(h):
+            r, g, b, _ = imagen.get_at((x, y))
+            if r < 40 and g < 40 and b < 40:
+                imagen.set_at((x, y), (0, 0, 0, 255))
+    imagen.unlock()
+    imagen.set_colorkey((0, 0, 0))
+    imagen = pygame.transform.scale(imagen, (ancho, alto))
+    imagen.set_colorkey((0, 0, 0))
+    return imagen
+
+
+def cargar_fondo(nombre_archivo: str) -> pygame.Surface:
+    ruta = resolver_recurso(nombre_archivo)
+    return pygame.image.load(ruta).convert()
 
 
 def crear_sprite_circulo(radio: int, color: tuple[int, int, int]) -> pygame.Surface:

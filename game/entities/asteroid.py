@@ -1,4 +1,5 @@
 import pygame
+import random
 from engines.physics_engine import EstadoCuerpo, calcular_segmento, paso_euler_implicito
 
 
@@ -14,11 +15,18 @@ class Asteroide(pygame.sprite.Sprite):
         alto_mundo: int,
         nivel: int = 3,
         max_velocidad: float = 300.0,
+        radio_forzado: float = None,
     ):
         super().__init__()
         self.image = sprite
         self.nivel = nivel
-        radio = min(sprite.get_width(), sprite.get_height()) * 0.45
+        if radio_forzado is not None:
+            radio = radio_forzado
+            # Escalar la imagen según el radio
+            tam = int(radio * 2)
+            self.image = pygame.transform.scale(sprite, (tam, tam))
+        else:
+            radio = min(sprite.get_width(), sprite.get_height()) * 0.45
         seg_inicial = calcular_segmento(float(x_inicial), float(y_inicial), ancho_mundo, alto_mundo)
         self.estado = EstadoCuerpo(
             x=float(x_inicial),
@@ -48,3 +56,26 @@ class Asteroide(pygame.sprite.Sprite):
             alto_mundo=self.alto_mundo,
         )
         self.rect.center = (round(self.estado.x), round(self.estado.y))
+
+
+def crear_grupo_asteroides(cantidad, sprite_meteoro, ancho, alto):
+    grupo = pygame.sprite.Group()
+    for _ in range(cantidad):
+        x = random.uniform(100, ancho - 100)
+        y = random.uniform(100, alto - 100)
+        while abs(x - ancho / 2) < 150 and abs(y - alto / 2) < 150:
+            x = random.uniform(100, ancho - 100)
+            y = random.uniform(100, alto - 100)
+        vx = random.uniform(-100, 100)
+        vy = random.uniform(-100, 100)
+        grupo.add(Asteroide(
+            x,
+            y,
+            vx,
+            vy,
+            sprite_meteoro,
+            ancho,
+            alto,
+            nivel=3,
+        ))
+    return grupo
